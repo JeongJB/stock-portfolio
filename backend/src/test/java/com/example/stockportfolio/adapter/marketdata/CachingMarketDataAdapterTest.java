@@ -43,7 +43,7 @@ class CachingMarketDataAdapterTest {
 
     @Test
     void 캐시_miss이면_위임_호출_후_캐시에_저장한다() {
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(q.ticker()).isEqualTo("AAPL");
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
@@ -65,7 +65,7 @@ class CachingMarketDataAdapterTest {
                 Instant.parse("2026-04-27T20:00:00Z"));
         cache.store.put(slotKey("AAPL", FIXED_NOW), pre);
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("123.45");
         assertThat(delegate.callCount.get()).isZero();
@@ -75,7 +75,7 @@ class CachingMarketDataAdapterTest {
     void 캐시_조회_예외시_위임으로_폴스루하고_응답은_정상() {
         cache.failOnFind = true;
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
         assertThat(delegate.callCount.get()).isEqualTo(1);
@@ -87,7 +87,7 @@ class CachingMarketDataAdapterTest {
     void 캐시_저장_예외시에도_응답은_정상() {
         cache.failOnPut = true;
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
         assertThat(delegate.callCount.get()).isEqualTo(1);
@@ -108,12 +108,24 @@ class CachingMarketDataAdapterTest {
         // 09:00 KST → put
         Clock c1 = Clock.fixed(FIXED_NOW, ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c1);
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         // 09:09 KST → 같은 슬롯이므로 hit (위임 호출 추가 없음)
         Clock c2 = Clock.fixed(FIXED_NOW.plusSeconds(9 * 60 + 59), ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c2);
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
+
+        assertThat(delegate.callCount.get()).isEqualTo(1);
+    }
+
+    /**
+     * dstActive 값이 달라도 같은 슬롯이면 캐시 hit — dst 는 KIS 호출 시 EXCD 선택에만 쓰이므로
+     * 캐시 키에 포함되지 않는다.
+     */
+    @Test
+    void 같은_슬롯_안에서는_dstActive_값이_달라도_캐시_hit() {
+        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("AAPL", Exchange.NAS, true);
 
         assertThat(delegate.callCount.get()).isEqualTo(1);
     }
@@ -126,12 +138,12 @@ class CachingMarketDataAdapterTest {
         // 09:00 KST → put
         Clock c1 = Clock.fixed(FIXED_NOW, ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c1);
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         // 09:10 KST (정확히 다음 슬롯) → miss
         Clock c2 = Clock.fixed(FIXED_NOW.plusSeconds(10 * 60), ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c2);
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(delegate.callCount.get()).isEqualTo(2);
         assertThat(cache.store).hasSize(2);
@@ -155,7 +167,7 @@ class CachingMarketDataAdapterTest {
         final AtomicInteger fxCallCount = new AtomicInteger();
 
         @Override
-        public Quote getQuote(String ticker, Exchange exchange) {
+        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
             callCount.incrementAndGet();
             return new Quote(ticker, exchange,
                     new Money(new BigDecimal("175.50"), Currency.USD),

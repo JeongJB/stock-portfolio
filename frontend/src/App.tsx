@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { NavLink, Route, Routes } from 'react-router-dom'
 import { CurrencyToggle } from './components/CurrencyToggle'
+import { DstToggle } from './components/DstToggle'
 import { InstallButton } from './components/InstallButton'
 
 const Dashboard = lazy(() =>
@@ -60,6 +61,7 @@ export default function App() {
         </div>
         <div className="flex items-center gap-2">
           <InstallButton />
+          <DstToggle />
           <CurrencyToggle />
         </div>
       </header>

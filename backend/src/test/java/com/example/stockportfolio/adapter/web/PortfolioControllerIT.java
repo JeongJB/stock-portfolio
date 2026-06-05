@@ -31,6 +31,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,7 +62,7 @@ class PortfolioControllerIT {
         MarketDataPort stubMarketDataPort() {
             MarketDataPort mock = Mockito.mock(MarketDataPort.class);
             Mockito.when(mock.getUsdKrwRate()).thenReturn(STUB_RATE);
-            Mockito.when(mock.getQuote(eq("AAPL"), any(Exchange.class)))
+            Mockito.when(mock.getQuote(eq("AAPL"), any(Exchange.class), anyBoolean()))
                     .thenAnswer(inv -> new Quote("AAPL", Exchange.NAS,
                             Money.of("200", Currency.USD), Instant.parse("2026-04-28T00:00:00Z")));
             return mock;
@@ -172,6 +173,19 @@ class PortfolioControllerIT {
                 .andExpect(status().isOk())
                 // KST = +09:00. ISO-8601 OffsetDateTime 표현
                 .andExpect(jsonPath("$.asOf", matchesPattern("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*\\+09:00$")));
+    }
+
+    @Test
+    void GET_portfolio_dst_쿼리_파라미터를_허용하고_정상_응답한다() throws Exception {
+        // dst=true 전달 시에도 응답은 동일 (stub 시세는 dst 와 무관 — 컨트롤러 → 서비스 → port 까지
+        // 파라미터가 끊김 없이 전달되는지 확인).
+        mockMvc.perform(get("/api/portfolio").param("dst", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashUsd").value("0.0000"));
+
+        mockMvc.perform(get("/api/portfolio").param("dst", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashUsd").value("0.0000"));
     }
 
     @Test

@@ -48,11 +48,17 @@ public class KisMarketDataAdapter implements MarketDataPort {
     // 1시간으로 두면 snapshot 박힌 직후 1시간 내 호출만 cache hit, 그 후는 매번 cold KIS 호출.
     private static final Duration FX_TTL = Duration.ofHours(6);
 
-    // 미국 주식 주간장 시간(평일 KST 10:00 포함 ~ 17:30 제외) 동안에는 정규장 EXCD 대신 BAY/BAQ/BAA 코드로 조회해야 시세가 잡힌다.
+    // 미국 주식 주간장 시간 동안에는 정규장 EXCD 대신 BAY/BAQ/BAA 코드로 조회해야 시세가 잡힌다.
+    // KST 기준 주간장 윈도는 미국 DST 적용 여부에 따라 1시간 어긋난다:
+    //   - DST 적용 (3월 둘째 일요일 ~ 11월 첫째 일요일): KST 09:00 포함 ~ 17:00 제외
+    //   - DST 미적용: KST 10:00 포함 ~ 18:00 제외
     // 토/일은 한국 주간장이 열리지 않아 시간대와 무관하게 정규장 EXCD 로 직접 조회한다.
+    // dstActive 는 호출자(서비스/컨트롤러) 가 사용자 토글 값(쿼리 파라미터 dst) 으로 전달 — 자동 감지 안 함.
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-    private static final LocalTime DAY_SESSION_START = LocalTime.of(10, 0);
-    private static final LocalTime DAY_SESSION_END = LocalTime.of(17, 30);
+    private static final LocalTime DAY_SESSION_START_DST = LocalTime.of(9, 0);
+    private static final LocalTime DAY_SESSION_END_DST = LocalTime.of(17, 0);
+    private static final LocalTime DAY_SESSION_START_STD = LocalTime.of(10, 0);
+    private static final LocalTime DAY_SESSION_END_STD = LocalTime.of(18, 0);
 
     private final KisHttpClient kisHttpClient;
     private final RestClient fxFallbackClient;
@@ -81,9 +87,9 @@ public class KisMarketDataAdapter implements MarketDataPort {
     }
 
     @Override
-    public Quote getQuote(String ticker, Exchange exchange) {
+    public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
         String regularExcd = exchange.name();
-        if (isDaySessionNow()) {
+        if (isDaySessionNow(dstActive)) {
             String dayCode = dayExcd(exchange);
             try {
                 return queryQuote(ticker, exchange, dayCode);
@@ -212,15 +218,18 @@ public class KisMarketDataAdapter implements MarketDataPort {
         return java.util.Optional.of(raw.trim());
     }
 
-    private boolean isDaySessionNow() {
+    private boolean isDaySessionNow(boolean dstActive) {
         ZonedDateTime nowKst = clock.instant().atZone(KST);
         DayOfWeek dow = nowKst.getDayOfWeek();
         // 토/일은 미국 정규장 직전 한국 주간장 자체가 열리지 않으므로 BAY/BAQ/BAA 매핑이 의미 없다.
+        // dst 와 무관하게 항상 false.
         if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
             return false;
         }
+        LocalTime start = dstActive ? DAY_SESSION_START_DST : DAY_SESSION_START_STD;
+        LocalTime end = dstActive ? DAY_SESSION_END_DST : DAY_SESSION_END_STD;
         LocalTime nowTime = nowKst.toLocalTime();
-        return !nowTime.isBefore(DAY_SESSION_START) && nowTime.isBefore(DAY_SESSION_END);
+        return !nowTime.isBefore(start) && nowTime.isBefore(end);
     }
 
     private static String dayExcd(Exchange exchange) {

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getPortfolio, listTrades } from '../api/client'
 import type { Currency, TradeView } from '../api/types'
 import { useCurrency } from '../app/currencyContext'
+import { useDst } from '../app/dstContext'
 import { formatRate } from '../app/format'
 import { PeriodSelector } from '../components/snapshots/PeriodSelector'
 import { PnlTable } from '../components/pnl/PnlTable'
@@ -30,17 +31,18 @@ export function Pnl() {
   const { state, setPreset, setCustomFrom, setCustomTo, range } = usePnlPeriod()
   const { unit, setUnit } = usePnlUnit()
   const { currency } = useCurrency()
+  const { dstActive } = useDst()
 
   // 거래 내역 페이지와 limit 가 다르므로 캐시 키를 분리한다 (200 vs 1000).
   const tradesQuery = useQuery({
     queryKey: ['trades-pnl', TRADES_LIMIT],
     queryFn: () => listTrades(TRADES_LIMIT),
   })
-  // Dashboard 와 동일 키 — react-query 가 캐시를 공유해 추가 호출이 발생하지 않는다.
+  // Dashboard 와 동일 키 (['portfolio', dstActive]) — react-query 가 캐시를 공유해 추가 호출이 발생하지 않는다.
   // KRW 환산용 환율 1개만 필요해 select 로 잘라 리렌더 비용도 최소화.
   const portfolioQuery = useQuery({
-    queryKey: ['portfolio'],
-    queryFn: getPortfolio,
+    queryKey: ['portfolio', dstActive],
+    queryFn: () => getPortfolio(dstActive),
     select: (v) => v.usdKrwRate,
   })
 
@@ -136,7 +138,7 @@ function PnlSkeleton() {
  *
  * 결과는 최신 기간이 위로 오도록 내림차순 정렬.
  */
-export function groupTrades(
+function groupTrades(
   trades: TradeView[],
   from: string,
   to: string,

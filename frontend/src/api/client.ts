@@ -29,8 +29,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T
 }
 
-export function getPortfolio(): Promise<PortfolioView> {
-  return request<PortfolioView>('/api/portfolio')
+// dstActive: 사용자 헤더 토글의 현재 값. 백엔드는 KIS 주간장 EXCD 선택에만 사용한다.
+// 기본 false (DST 미적용) — 명세 합의: 자동 감지 없이 사용자가 명시.
+export function getPortfolio(dstActive = false): Promise<PortfolioView> {
+  return request<PortfolioView>(`/api/portfolio?dst=${dstActive ? 'true' : 'false'}`)
 }
 
 export function recordTrade(req: RecordTradeRequest): Promise<RecordTradeResponse> {
@@ -40,8 +42,11 @@ export function recordTrade(req: RecordTradeRequest): Promise<RecordTradeRespons
   })
 }
 
-export function takeSnapshot(): Promise<SnapshotView> {
-  return request<SnapshotView>('/api/snapshots', { method: 'POST' })
+export function takeSnapshot(dstActive = false): Promise<SnapshotView> {
+  return request<SnapshotView>(
+    `/api/snapshots?dst=${dstActive ? 'true' : 'false'}`,
+    { method: 'POST' },
+  )
 }
 
 export function listTrades(limit = 200): Promise<TradeView[]> {

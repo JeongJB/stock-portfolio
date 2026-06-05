@@ -75,7 +75,8 @@ public class LambdaConfig {
                 }
 
                 if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/portfolio")) {
-                    PortfolioView view = service.view();
+                    boolean dstActive = parseDstFlag(event.getQueryStringParameters());
+                    PortfolioView view = service.view(dstActive);
                     return ok(mapper.writeValueAsString(view));
                 }
                 if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/trades")) {
@@ -93,7 +94,8 @@ public class LambdaConfig {
                     return created(mapper.writeValueAsString(RecordTradeResponse.from(trade)));
                 }
                 if ("POST".equalsIgnoreCase(method) && path.endsWith("/api/snapshots")) {
-                    SnapshotView snapshot = service.takeSnapshot();
+                    boolean dstActive = parseDstFlag(event.getQueryStringParameters());
+                    SnapshotView snapshot = service.takeSnapshot(dstActive);
                     return ok(mapper.writeValueAsString(snapshot));
                 }
                 if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/snapshots")) {
@@ -106,8 +108,9 @@ public class LambdaConfig {
                 if ("DELETE".equalsIgnoreCase(method)) {
                     String tradeId = extractTradeIdOrNull(path);
                     if (tradeId != null) {
+                        boolean dstActive = parseDstFlag(event.getQueryStringParameters());
                         service.deleteTrade(tradeId);
-                        return ok(mapper.writeValueAsString(service.view()));
+                        return ok(mapper.writeValueAsString(service.view(dstActive)));
                     }
                 }
                 if ("PATCH".equalsIgnoreCase(method)) {
@@ -157,13 +160,25 @@ public class LambdaConfig {
 
         return event -> {
             log.info("scheduled snapshot trigger received");
-            SnapshotView snapshot = service.takeSnapshot();
+            // EventBridge Scheduler 는 KST 23:30 호출이라 주간장 윈도 밖 — DST on/off 와 무관하게
+            // 정규장 EXCD 경로만 탄다. dstActive=false 고정 안전.
+            SnapshotView snapshot = service.takeSnapshot(false);
             log.info("scheduled snapshot saved: date={} totalAssetsUsd={}",
                     snapshot.date(), snapshot.totalAssetsUsd());
             return Map.of(
                     "status", "ok",
                     "date", snapshot.date().toString());
         };
+    }
+
+    /**
+     * dst 쿼리 파라미터 파싱. 기본값 false (DST 미적용). 명시적 "true" 만 true, 그 외는 false.
+     * 사용자가 헤더 토글로 명시 — 자동 감지는 의도적으로 안 함.
+     */
+    private static boolean parseDstFlag(Map<String, String> qs) {
+        if (qs == null) return false;
+        String raw = qs.get("dst");
+        return "true".equalsIgnoreCase(raw);
     }
 
     /**

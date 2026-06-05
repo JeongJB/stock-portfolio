@@ -48,7 +48,7 @@ class ExchangeResolverTest {
     void resolve_META_있고_카운터_미만이면_MarketData_미호출() {
         repo.save(new TickerMeta("AAPL", Exchange.NAS, FIXED_NOW.minusSeconds(60), 2));
 
-        Exchange ex = resolver.resolve("AAPL");
+        Exchange ex = resolver.resolve("AAPL", false);
 
         assertThat(ex).isEqualTo(Exchange.NAS);
         assertThat(market.calls).isEmpty();
@@ -58,7 +58,7 @@ class ExchangeResolverTest {
     void resolve_META_없으면_NAS_탐색_성공시_즉시_저장하고_반환() {
         market.respond("GEV", Exchange.NAS, "100.00");
 
-        Exchange ex = resolver.resolve("GEV");
+        Exchange ex = resolver.resolve("GEV", false);
 
         assertThat(ex).isEqualTo(Exchange.NAS);
         assertThat(market.calls).containsExactly(call("GEV", Exchange.NAS));
@@ -73,7 +73,7 @@ class ExchangeResolverTest {
         market.respond("GEV", Exchange.NYS, "100.00");
         // NAS 응답 없음 → 자동 실패 (CountingMarket.getQuote 가 IllegalStateException)
 
-        Exchange ex = resolver.resolve("GEV");
+        Exchange ex = resolver.resolve("GEV", false);
 
         assertThat(ex).isEqualTo(Exchange.NYS);
         assertThat(market.calls).containsExactly(
@@ -90,7 +90,7 @@ class ExchangeResolverTest {
         repo.save(new TickerMeta("GEV", Exchange.NAS, FIXED_NOW.minusSeconds(86400), 3));
         market.respond("GEV", Exchange.NYS, "100.00");
 
-        Exchange ex = resolver.resolve("GEV");
+        Exchange ex = resolver.resolve("GEV", false);
 
         assertThat(ex).isEqualTo(Exchange.NYS);
         TickerMeta meta = repo.find("GEV").orElseThrow();
@@ -102,7 +102,7 @@ class ExchangeResolverTest {
     @Test
     void resolve_모든_거래소_실패시_마지막_예외_throw_META_변경없음() {
         // 응답 등록 없음 → 모든 호출 실패
-        assertThatThrownBy(() -> resolver.resolve("XXX"))
+        assertThatThrownBy(() -> resolver.resolve("XXX", false))
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(market.calls).containsExactly(
@@ -117,7 +117,7 @@ class ExchangeResolverTest {
         TickerMeta original = new TickerMeta("XXX", Exchange.NAS, FIXED_NOW.minusSeconds(60), 5);
         repo.save(original);
 
-        assertThatThrownBy(() -> resolver.resolve("XXX"))
+        assertThatThrownBy(() -> resolver.resolve("XXX", false))
                 .isInstanceOf(RuntimeException.class);
 
         // META 는 resolve 가 변경하지 않음. 카운터 누적은 별도 onQuoteFailure 호출의 책임.
@@ -193,7 +193,7 @@ class ExchangeResolverTest {
         }
 
         @Override
-        public Quote getQuote(String ticker, Exchange exchange) {
+        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
             calls.add(new Call(ticker, exchange));
             BigDecimal price = registered.get(key(ticker, exchange));
             if (price == null) {

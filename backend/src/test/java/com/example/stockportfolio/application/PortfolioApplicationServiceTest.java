@@ -60,7 +60,7 @@ class PortfolioApplicationServiceTest {
         market.put("AAPL", "200");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         // 평가액 USD = 200*10 = 2000, 분모 = 2000 + 500 = 2500
         assertEquals(new BigDecimal("2000.0000"), view.totalMarketValueUsd());
@@ -105,7 +105,7 @@ class PortfolioApplicationServiceTest {
         market.fail("BAD");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         // 응답은 200 (예외 비전파), 시세 실패 종목은 가격 필드 null
         PositionView aapl = view.positions().stream()
@@ -148,7 +148,7 @@ class PortfolioApplicationServiceTest {
                 Money.zero(Currency.USD)));
 
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1400")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertEquals(0, BigDecimal.ZERO.compareTo(view.totalMarketValueUsd()));
         assertEquals(0, view.cashWeight().compareTo(BigDecimal.ONE),
@@ -163,7 +163,7 @@ class PortfolioApplicationServiceTest {
         repo.set(new Portfolio());
 
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1400")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertEquals(0, BigDecimal.ZERO.compareTo(view.cashWeight()));
         assertEquals(0, BigDecimal.ZERO.compareTo(view.totalMarketValueUsd()));
@@ -184,7 +184,7 @@ class PortfolioApplicationServiceTest {
         market.put("AAPL", "200");
 
         PortfolioApplicationService service = newService(repo, market);
-        SnapshotView snapshot = service.takeSnapshot();
+        SnapshotView snapshot = service.takeSnapshot(false);
 
         // 2026-04-28T00:00:00Z = 2026-04-28T09:00+09:00 → KST 오늘 = 2026-04-28
         assertEquals(LocalDate.parse("2026-04-28"), snapshot.date());
@@ -210,14 +210,14 @@ class PortfolioApplicationServiceTest {
         StubMarketData market = new StubMarketData(new BigDecimal("1400"));
 
         PortfolioApplicationService service = newService(repo, market);
-        service.takeSnapshot();
+        service.takeSnapshot(false);
 
         // 추가 입금으로 view 변경
         repo.set(buildPortfolio(Map.of(),
                 Money.of("999", Currency.USD),
                 Money.of("999", Currency.USD),
                 Money.zero(Currency.USD)));
-        SnapshotView second = service.takeSnapshot();
+        SnapshotView second = service.takeSnapshot(false);
 
         assertEquals(1, repo.snapshots.size(), "같은 날짜는 한 슬롯만 남아야 한다");
         assertEquals(new BigDecimal("999.0000"), second.cashUsd());
@@ -231,7 +231,7 @@ class PortfolioApplicationServiceTest {
         repo.set(new Portfolio());
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1400")));
 
-        SnapshotView snapshot = service.takeSnapshot();
+        SnapshotView snapshot = service.takeSnapshot(false);
 
         assertEquals(new BigDecimal("0.0000"), snapshot.cashUsd());
         assertEquals(new BigDecimal("0.0000"), snapshot.principalUsd());
@@ -296,7 +296,7 @@ class PortfolioApplicationServiceTest {
         market.put("AAPL", "200");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         // 평가손익 = (200-100)*10 + 80 = 1080
         PositionView aapl = view.positions().get(0);
@@ -327,7 +327,7 @@ class PortfolioApplicationServiceTest {
         market.put("AAPL", "200");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         // AAPL 평가손익 = (200-100)*10 + 20 = 1020
         // 전체 = 1020 + 7 = 1027
@@ -358,7 +358,7 @@ class PortfolioApplicationServiceTest {
         market.fail("BAD");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         PositionView bad = view.positions().stream()
                 .filter(p -> p.ticker().equals("BAD")).findFirst().orElseThrow();
@@ -390,7 +390,7 @@ class PortfolioApplicationServiceTest {
         market.put("AAPL", "200");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         // simpleReturn = (2000 - 1000) / 1000 = 1.0
         assertNotNull(view.simpleReturn());
@@ -411,7 +411,7 @@ class PortfolioApplicationServiceTest {
         repo.set(new Portfolio());
 
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1400")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertNull(view.irr(), "거래 없음 → IRR null");
         assertNull(view.simpleReturn(), "순 원금 0 → simpleReturn null");
@@ -435,7 +435,7 @@ class PortfolioApplicationServiceTest {
         // 핵심 검증은 simpleReturn null (순 원금 0).
         PortfolioApplicationService service = newService(repo,
                 new StubMarketData(new BigDecimal("1400")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertNull(view.simpleReturn(), "순 원금 0 → simpleReturn null");
         // IRR 은 수렴할 수도 있음(약 0%) — 부호와 존재만 가볍게 확인.
@@ -462,7 +462,7 @@ class PortfolioApplicationServiceTest {
         market.putWithAux("AAPL", "160", "1.50", "200.00", "120.00");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         PositionView aapl = view.positions().get(0);
         assertEquals(0, aapl.dailyChangePct().compareTo(new BigDecimal("1.50")));
@@ -486,7 +486,7 @@ class PortfolioApplicationServiceTest {
         market.putWithAux("AAPL", "150", "0.00", "150.00", "150.00");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         PositionView aapl = view.positions().get(0);
         // 고저가 동일 → 비율 의미 없음
@@ -515,7 +515,7 @@ class PortfolioApplicationServiceTest {
         market.putWithAux("MSFT", "250", "0.00", "200.00", "120.00");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         PositionView aapl = view.positions().stream()
                 .filter(p -> p.ticker().equals("AAPL")).findFirst().orElseThrow();
@@ -541,7 +541,7 @@ class PortfolioApplicationServiceTest {
         market.fail("BAD");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         PositionView bad = view.positions().get(0);
         assertNull(bad.dailyChangePct());
@@ -579,7 +579,7 @@ class PortfolioApplicationServiceTest {
         market.putAsOf("GOOG", newest);
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertEquals(oldest, view.quoteAsOf(), "가장 오래된 시세 슬롯이 노출돼야 한다");
         assertEquals(3, view.quoteCount());
@@ -607,7 +607,7 @@ class PortfolioApplicationServiceTest {
         market.fail("BAD");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertEquals(Instant.parse("2026-04-28T13:30:00Z"), view.quoteAsOf());
         assertEquals(1, view.quoteCount());
@@ -635,7 +635,7 @@ class PortfolioApplicationServiceTest {
         market.fail("BAD2");
 
         PortfolioApplicationService service = newService(repo, market);
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertNull(view.quoteAsOf(), "시세 0개면 quoteAsOf 는 null");
         assertEquals(0, view.quoteCount());
@@ -649,7 +649,7 @@ class PortfolioApplicationServiceTest {
         repo.set(new Portfolio());
 
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1400")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertNull(view.quoteAsOf());
         assertEquals(0, view.quoteCount());
@@ -663,7 +663,7 @@ class PortfolioApplicationServiceTest {
         repo.set(new Portfolio());
 
         PortfolioApplicationService service = newService(repo, new StubMarketData(new BigDecimal("1380.5")));
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
 
         assertEquals(new BigDecimal("1380.5"), view.usdKrwRate());
         assertNotNull(view.asOf());
@@ -920,13 +920,13 @@ class PortfolioApplicationServiceTest {
                 "AAPL", null, null, null, new BigDecimal("50"), null));
 
         // 삭제 전 view: 현금 = 10000 - 1500 + 50 = 8550, 평가손익 = (200-150)*10 + 50 = 550
-        PortfolioView before = service.view();
+        PortfolioView before = service.view(false);
         assertEquals(0, before.cashUsd().compareTo(new BigDecimal("8550.0000")));
         assertEquals(0, before.totalUnrealizedPnlUsd().compareTo(new BigDecimal("550.0000")));
 
         service.deleteTrade(div.id());
 
-        PortfolioView after = service.view();
+        PortfolioView after = service.view(false);
         // 현금 = 8500, 평가손익 = (200-150)*10 = 500 (배당 50 사라짐)
         assertEquals(0, after.cashUsd().compareTo(new BigDecimal("8500.0000")));
         assertEquals(0, after.totalUnrealizedPnlUsd().compareTo(new BigDecimal("500.0000")));
@@ -1187,7 +1187,7 @@ class PortfolioApplicationServiceTest {
                 "AAPL", new BigDecimal("10"), new BigDecimal("100"),
                 BigDecimal.ZERO, null, null, "Big Tech"));
 
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
         PositionView aapl = view.positions().stream()
                 .filter(p -> p.ticker().equals("AAPL")).findFirst().orElseThrow();
         assertEquals("Big Tech", aapl.sector());
@@ -1212,7 +1212,7 @@ class PortfolioApplicationServiceTest {
                 "AAPL", new BigDecimal("10"), new BigDecimal("100"),
                 BigDecimal.ZERO, null, null, null));
 
-        PortfolioView view = service.view();
+        PortfolioView view = service.view(false);
         PositionView aapl = view.positions().stream()
                 .filter(p -> p.ticker().equals("AAPL")).findFirst().orElseThrow();
         assertNull(aapl.sector());
@@ -1470,7 +1470,7 @@ class PortfolioApplicationServiceTest {
         }
 
         @Override
-        public Quote getQuote(String ticker, Exchange exchange) {
+        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
             if (failing.contains(ticker)) {
                 throw new RuntimeException("stub 시세 실패: " + ticker);
             }

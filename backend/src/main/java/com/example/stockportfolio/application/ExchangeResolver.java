@@ -56,23 +56,27 @@ public class ExchangeResolver {
     /**
      * 사용해야 할 거래소를 반환한다. 부수효과로 META 가 새로 박제되거나 갱신될 수 있다.
      * 모든 거래소 탐색이 실패하면 마지막 예외를 throw 한다.
+     *
+     * @param dstActive 미국 DST 적용 여부 — META 가 없거나 임계 실패라 거래소 탐색이 필요할 때
+     *                  내부 {@link MarketDataPort#getQuote} 에 그대로 전파해 주간장 EXCD 선택을
+     *                  사용자 토글에 맞춘다. META hit 경로에서는 시세 호출 자체가 없어 무영향.
      */
-    public Exchange resolve(String ticker) {
-        return resolveWithMeta(ticker).exchange();
+    public Exchange resolve(String ticker, boolean dstActive) {
+        return resolveWithMeta(ticker, dstActive).exchange();
     }
 
     /**
-     * {@link #resolve(String)} 와 동일하지만 결정에 사용된 META 자체를 반환한다.
+     * {@link #resolve(String, boolean)} 와 동일하지만 결정에 사용된 META 자체를 반환한다.
      * 호출자가 sector 등 보조 필드를 함께 사용해야 할 때 GetItem 중복을 막는다.
      */
-    public TickerMeta resolveWithMeta(String ticker) {
+    public TickerMeta resolveWithMeta(String ticker, boolean dstActive) {
         Optional<TickerMeta> existing = repository.find(ticker);
         if (existing.isPresent() && existing.get().consecutiveQuoteFailures() < FAILURE_THRESHOLD) {
             return existing.get();
         }
         // META 미존재 또는 임계 이상 실패 — 탐색 수행. searchAndPersist 가 새 META 를 박제하므로 다시 find 가능.
         // 다만 추가 GetItem 을 피하기 위해 searchAndPersist 가 직접 META 를 반환하도록 한다.
-        return searchAndPersistMeta(ticker, existing.orElse(null));
+        return searchAndPersistMeta(ticker, existing.orElse(null), dstActive);
     }
 
     /**
@@ -114,11 +118,11 @@ public class ExchangeResolver {
      * NAS → NYS → AMS 순으로 탐색해 첫 성공 거래소로 META 를 박제한다.
      * 기존 META 가 있으면 sector 등 보조 필드를 보존해야 하므로 호출자가 넘겨준다.
      */
-    private TickerMeta searchAndPersistMeta(String ticker, TickerMeta existing) {
+    private TickerMeta searchAndPersistMeta(String ticker, TickerMeta existing, boolean dstActive) {
         RuntimeException lastError = null;
         for (Exchange exchange : SEARCH_ORDER) {
             try {
-                marketDataPort.getQuote(ticker, exchange);
+                marketDataPort.getQuote(ticker, exchange, dstActive);
                 Instant now = clock.instant();
                 String preservedSector = existing != null ? existing.sector() : null;
                 TickerMeta updated = new TickerMeta(ticker, exchange, now, 0, preservedSector);

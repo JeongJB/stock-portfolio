@@ -178,7 +178,7 @@ class KisMarketDataAdapterTest {
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.ticker()).isEqualTo("AAPL");
         assertThat(quote.exchange()).isEqualTo(Exchange.NAS);
@@ -195,8 +195,8 @@ class KisMarketDataAdapterTest {
         stubQuote("MSFT", "NAS", "400.00");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
-        adapter.getQuote("MSFT", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("MSFT", Exchange.NAS, false);
 
         wireMock.verify(1, postRequestedFor(urlEqualTo("/oauth2/tokenP")));
         wireMock.verify(2, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail")));
@@ -281,7 +281,7 @@ class KisMarketDataAdapterTest {
         KisMarketDataAdapter adapter = newAdapter();
 
         try {
-            adapter.getQuote("AAPL", Exchange.NAS);
+            adapter.getQuote("AAPL", Exchange.NAS, false);
             org.junit.jupiter.api.Assertions.fail("예외가 발생해야 한다");
         } catch (RuntimeException ex) {
             assertThat(ex).isInstanceOf(IllegalStateException.class);
@@ -295,7 +295,7 @@ class KisMarketDataAdapterTest {
         stubQuote("AAPL", "NAS", "100.00");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withHeader("authorization", equalTo("Bearer ACCESS-1"))
@@ -333,7 +333,7 @@ class KisMarketDataAdapterTest {
         stubQuote("AAPL", "BAQ", "180.00");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.exchange()).isEqualTo(Exchange.NAS); // 도메인 enum 은 정규장 그대로 노출
         assertThat(quote.price().amount()).isEqualByComparingTo(new BigDecimal("180.00"));
@@ -353,7 +353,7 @@ class KisMarketDataAdapterTest {
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.price().amount()).isEqualByComparingTo(new BigDecimal("175.50"));
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
@@ -371,7 +371,7 @@ class KisMarketDataAdapterTest {
         KisMarketDataAdapter adapter = newAdapter();
 
         try {
-            adapter.getQuote("AAPL", Exchange.NAS);
+            adapter.getQuote("AAPL", Exchange.NAS, false);
             org.junit.jupiter.api.Assertions.fail("예외가 발생해야 한다");
         } catch (RuntimeException ex) {
             assertThat(ex).isInstanceOf(IllegalStateException.class);
@@ -384,14 +384,14 @@ class KisMarketDataAdapterTest {
     }
 
     @Test
-    void 주간장_시간_외엔_정규장_코드만_호출() {
+    void STD_주간장_시간_외_18시엔_정규장_코드만_호출() {
         stubTokenIssue();
-        // KST 18:00 → 주간장 종료 후
+        // dstActive=false (STD) 의 주간장 종료 = 18:00 exclusive — 18:00 정각엔 정규장.
         setKstNow(LocalDateTime.of(2026, 4, 28, 18, 0));
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withQueryParam("EXCD", equalTo("NAS")));
@@ -400,26 +400,56 @@ class KisMarketDataAdapterTest {
     }
 
     @Test
-    void 주간장_시작_경계_10시_정각엔_주간장_코드() {
+    void STD_주간장_시작_경계_10시_정각엔_주간장_코드() {
         stubTokenIssue();
+        // STD start=10:00 inclusive — 정각도 주간장.
         setKstNow(LocalDateTime.of(2026, 4, 28, 10, 0, 0));
         stubQuote("AAPL", "BAQ", "180.00");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, false);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withQueryParam("EXCD", equalTo("BAQ")));
     }
 
     @Test
-    void 주간장_종료_경계_17시30분_정각엔_정규장_코드() {
+    void STD_주간장_종료_경계_18시_직전엔_주간장_코드() {
         stubTokenIssue();
-        setKstNow(LocalDateTime.of(2026, 4, 28, 17, 30, 0));
+        // STD end=18:00 exclusive — 17:59 는 아직 주간장 안.
+        setKstNow(LocalDateTime.of(2026, 4, 28, 17, 59, 59));
+        stubQuote("AAPL", "BAQ", "180.00");
+        KisMarketDataAdapter adapter = newAdapter();
+
+        adapter.getQuote("AAPL", Exchange.NAS, false);
+
+        wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
+                .withQueryParam("EXCD", equalTo("BAQ")));
+    }
+
+    @Test
+    void DST_주간장_시작_경계_9시_정각엔_주간장_코드() {
+        stubTokenIssue();
+        // DST start=09:00 inclusive — dstActive=true 면 9시부터 주간장.
+        setKstNow(LocalDateTime.of(2026, 4, 28, 9, 0, 0));
+        stubQuote("AAPL", "BAQ", "180.00");
+        KisMarketDataAdapter adapter = newAdapter();
+
+        adapter.getQuote("AAPL", Exchange.NAS, true);
+
+        wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
+                .withQueryParam("EXCD", equalTo("BAQ")));
+    }
+
+    @Test
+    void DST_주간장_종료_17시_정각엔_정규장_코드() {
+        stubTokenIssue();
+        // DST end=17:00 exclusive — 17:00 정각은 주간장 밖.
+        setKstNow(LocalDateTime.of(2026, 4, 28, 17, 0, 0));
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, true);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withQueryParam("EXCD", equalTo("NAS")));
@@ -428,14 +458,52 @@ class KisMarketDataAdapterTest {
     }
 
     @Test
-    void 주간장_시간이라도_토요일이면_정규장_코드() {
+    void DST와_STD가_겹치지_않는_구간_KST_9시는_DST에서만_주간장() {
+        // 같은 시각(KST 09:30) 이라도 dstActive 에 따라 윈도 안/밖이 갈린다.
+        // STD: 10:00 시작이라 9:30 은 밖, DST: 9:00 시작이라 9:30 은 안.
         stubTokenIssue();
-        // 2026-05-02 는 토요일, KST 12:00
+        setKstNow(LocalDateTime.of(2026, 4, 28, 9, 30));
+        stubQuote("AAPL", "NAS", "175.50");
+        stubQuote("AAPL", "BAQ", "180.00");
+        KisMarketDataAdapter adapter = newAdapter();
+
+        // STD: 정규장 코드
+        Quote stdQuote = adapter.getQuote("AAPL", Exchange.NAS, false);
+        assertThat(stdQuote.price().amount()).isEqualByComparingTo(new BigDecimal("175.50"));
+
+        // DST: 주간장 코드
+        Quote dstQuote = adapter.getQuote("AAPL", Exchange.NAS, true);
+        assertThat(dstQuote.price().amount()).isEqualByComparingTo(new BigDecimal("180.00"));
+    }
+
+    @Test
+    void DST와_STD가_겹치지_않는_구간_KST_17시30분은_STD에서만_주간장() {
+        // KST 17:30 은 STD(10~18) 윈도 안, DST(9~17) 윈도 밖 — 정반대 결과.
+        stubTokenIssue();
+        setKstNow(LocalDateTime.of(2026, 4, 28, 17, 30));
+        stubQuote("AAPL", "NAS", "175.50");
+        stubQuote("AAPL", "BAQ", "180.00");
+        KisMarketDataAdapter adapter = newAdapter();
+
+        // STD: 주간장 코드 (17:30 < 18:00)
+        Quote stdQuote = adapter.getQuote("AAPL", Exchange.NAS, false);
+        assertThat(stdQuote.price().amount()).isEqualByComparingTo(new BigDecimal("180.00"));
+
+        // DST: 정규장 코드 (17:30 ≥ 17:00)
+        Quote dstQuote = adapter.getQuote("AAPL", Exchange.NAS, true);
+        assertThat(dstQuote.price().amount()).isEqualByComparingTo(new BigDecimal("175.50"));
+    }
+
+    @Test
+    void 토요일이면_DST와_무관하게_정규장_코드() {
+        stubTokenIssue();
+        // 2026-05-02 는 토요일, KST 12:00 — 주간장 시간대지만 토요일이라 항상 정규장.
         setKstNow(LocalDateTime.of(2026, 5, 2, 12, 0));
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        // dstActive=true 도 토/일은 무조건 정규장.
+        adapter.getQuote("AAPL", Exchange.NAS, true);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withQueryParam("EXCD", equalTo("NAS")));
@@ -444,14 +512,14 @@ class KisMarketDataAdapterTest {
     }
 
     @Test
-    void 주간장_시간이라도_일요일이면_정규장_코드() {
+    void 일요일이면_DST와_무관하게_정규장_코드() {
         stubTokenIssue();
         // 2026-05-03 은 일요일, KST 12:00
         setKstNow(LocalDateTime.of(2026, 5, 3, 12, 0));
         stubQuote("AAPL", "NAS", "175.50");
         KisMarketDataAdapter adapter = newAdapter();
 
-        adapter.getQuote("AAPL", Exchange.NAS);
+        adapter.getQuote("AAPL", Exchange.NAS, true);
 
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))
                 .withQueryParam("EXCD", equalTo("NAS")));
@@ -481,7 +549,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.dailyChangePct()).isEqualByComparingTo(new BigDecimal("3.24"));
     }
@@ -495,7 +563,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.dailyChangePct()).isEqualByComparingTo(new BigDecimal("-2.94"));
     }
@@ -509,7 +577,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.dailyChangePct()).isEqualByComparingTo(BigDecimal.ZERO);
     }
@@ -523,7 +591,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.dailyChangePct()).isEqualByComparingTo(new BigDecimal("-2.94"));
     }
@@ -537,7 +605,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         // (175.50 - 170.00) / 170.00 * 100 = 3.235.. → HALF_UP 2자리 = 3.24
         assertThat(quote.dailyChangePct()).isEqualByComparingTo(new BigDecimal("3.24"));
@@ -552,7 +620,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.dailyChangePct()).isNull();
     }
@@ -566,7 +634,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.weekHigh52()).isEqualByComparingTo(new BigDecimal("199.00"));
         assertThat(quote.weekLow52()).isEqualByComparingTo(new BigDecimal("120.00"));
@@ -581,7 +649,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         assertThat(quote.weekHigh52()).isNull();
         assertThat(quote.weekLow52()).isNull();
@@ -596,7 +664,7 @@ class KisMarketDataAdapterTest {
                 }}""");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("AAPL", Exchange.NAS);
+        Quote quote = adapter.getQuote("AAPL", Exchange.NAS, false);
 
         // 가격은 정상, 보조 필드는 모두 null — 빈 문자열·결측은 시세 자체를 실패시키지 않음
         assertThat(quote.price().amount()).isEqualByComparingTo(new BigDecimal("175.50"));
@@ -612,7 +680,7 @@ class KisMarketDataAdapterTest {
         stubQuote("GE", "BAY", "150.00");
         KisMarketDataAdapter adapter = newAdapter();
 
-        Quote quote = adapter.getQuote("GE", Exchange.NYS);
+        Quote quote = adapter.getQuote("GE", Exchange.NYS, false);
 
         assertThat(quote.exchange()).isEqualTo(Exchange.NYS);
         wireMock.verify(1, getRequestedFor(urlPathEqualTo("/uapi/overseas-price/v1/quotations/price-detail"))

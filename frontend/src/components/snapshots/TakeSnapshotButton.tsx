@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { takeSnapshot } from '../../api/client'
 import type { SnapshotView } from '../../api/types'
+import { useDst } from '../../app/dstContext'
 import { useToast } from '../../app/toastContext'
 
 interface Props {
@@ -12,9 +13,10 @@ interface Props {
 export function TakeSnapshotButton({ existingDates }: Props) {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
+  const { dstActive } = useDst()
 
   const mutation = useMutation({
-    mutationFn: takeSnapshot,
+    mutationFn: () => takeSnapshot(dstActive),
     onSuccess: (snapshot: SnapshotView) => {
       const isUpdate = existingDates.has(snapshot.date)
       const message = isUpdate

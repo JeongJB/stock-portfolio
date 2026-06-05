@@ -9,12 +9,14 @@ import { useAmountMask } from '../components/dashboard/useAmountMask'
 import { RebalanceModal } from '../components/dashboard/RebalanceModal'
 import { exportElementAsPng } from '../app/exportImage'
 import { formatKstDate } from '../app/format'
+import { useDst } from '../app/dstContext'
 import { useToast } from '../app/toastContext'
 
 export function Dashboard() {
+  const { dstActive } = useDst()
   const query = useQuery({
-    queryKey: ['portfolio'],
-    queryFn: getPortfolio,
+    queryKey: ['portfolio', dstActive],
+    queryFn: () => getPortfolio(dstActive),
   })
 
   const captureRef = useRef<HTMLDivElement>(null)

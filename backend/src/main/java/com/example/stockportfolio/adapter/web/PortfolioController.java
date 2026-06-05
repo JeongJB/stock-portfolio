@@ -62,22 +62,26 @@ public class PortfolioController {
     }
 
     @GetMapping("/portfolio")
-    public PortfolioView portfolio() {
-        return service.view();
+    public PortfolioView portfolio(
+            @RequestParam(name = "dst", defaultValue = "false") boolean dstActive) {
+        return service.view(dstActive);
     }
 
     @DeleteMapping("/trades/{id}")
-    public PortfolioView deleteTrade(@PathVariable("id") String id) {
+    public PortfolioView deleteTrade(
+            @PathVariable("id") String id,
+            @RequestParam(name = "dst", defaultValue = "false") boolean dstActive) {
         // 1) replay 검증 + 단일 트랜잭션 삭제 (실패 시 NoSuchElementException → 404,
         //    TradeReplayValidationException → 422; ApiExceptionHandler 가 매핑).
         service.deleteTrade(id);
         // 2) 삭제 후 갱신된 포트폴리오 뷰를 본문으로 돌려줘 프론트가 별도 GET 없이 즉시 반영 가능.
-        return service.view();
+        return service.view(dstActive);
     }
 
     @PostMapping("/snapshots")
-    public SnapshotView takeSnapshot() {
-        return service.takeSnapshot();
+    public SnapshotView takeSnapshot(
+            @RequestParam(name = "dst", defaultValue = "false") boolean dstActive) {
+        return service.takeSnapshot(dstActive);
     }
 
     /**
