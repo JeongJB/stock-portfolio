@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getPortfolio } from '../api/client'
 import { SummaryCards } from '../components/dashboard/SummaryCards'
 import { AllocationPanel } from '../components/dashboard/AllocationPanel'
@@ -21,9 +21,11 @@ export function Dashboard() {
 
   const captureRef = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const { showToast } = useToast()
   const { masked, toggle: toggleMask } = useAmountMask()
   const [rebalanceTicker, setRebalanceTicker] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const handleExport = async () => {
     if (!captureRef.current || exporting) return
@@ -36,6 +38,23 @@ export function Dashboard() {
       showToast(`이미지 저장 실패: ${message}`, 'error')
     } finally {
       setExporting(false)
+    }
+  }
+
+  // 시세 새로고침: 캐시 read 를 건너뛰고 KIS 직접 조회 후 react-query 캐시를 새 값으로 교체.
+  // 1회성 액션이라 useMutation 없이 단순 fetch + setQueryData 로 충분 (refetch 추가 호출 없음).
+  const handleRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const fresh = await getPortfolio(dstActive, true)
+      queryClient.setQueryData(['portfolio', dstActive], fresh)
+      showToast('시세를 새로고침했습니다', 'success')
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      showToast(`시세 새로고침 실패: ${message}`, 'error')
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -66,6 +85,15 @@ export function Dashboard() {
     <div ref={captureRef} className="space-y-4">
       <div className="flex justify-end gap-2">
         <AmountMaskToggle masked={masked} onToggle={toggleMask} />
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <RefreshIcon />
+          {refreshing ? '재조회 중...' : '시세 새로고침'}
+        </button>
         <button
           type="button"
           onClick={handleExport}
@@ -104,6 +132,24 @@ function DownloadIcon() {
     >
       <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.69L6.03 8.22a.75.75 0 0 0-1.06 1.06l4.5 4.5a.75.75 0 0 0 1.06 0l4.5-4.5a.75.75 0 1 0-1.06-1.06l-3.22 3.22V2.75Z" />
       <path d="M3.5 13.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 19h10.5A2.75 2.75 0 0 0 18 16.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z" />
+    </svg>
+  )
+}
+
+function RefreshIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-3.5 w-3.5"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        d="M15.312 11.424a5.5 5.5 0 0 1-9.201 2.466l-.312-.311h2.433a.75.75 0 0 0 0-1.5H3.989a.75.75 0 0 0-.75.75v4.242a.75.75 0 0 0 1.5 0v-2.43l.31.31a7 7 0 0 0 11.712-3.138.75.75 0 1 0-1.449-.39Zm1.23-3.723a.75.75 0 0 0 .219-.53V2.929a.75.75 0 0 0-1.5 0V5.36l-.31-.31A7 7 0 0 0 3.239 8.188a.75.75 0 1 0 1.448.389A5.5 5.5 0 0 1 13.89 6.11l.311.31h-2.432a.75.75 0 0 0 0 1.5h4.243a.75.75 0 0 0 .53-.219Z"
+        clipRule="evenodd"
+      />
     </svg>
   )
 }

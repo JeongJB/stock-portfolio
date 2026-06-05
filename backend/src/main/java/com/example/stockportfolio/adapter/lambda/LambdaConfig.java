@@ -76,7 +76,8 @@ public class LambdaConfig {
 
                 if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/portfolio")) {
                     boolean dstActive = parseDstFlag(event.getQueryStringParameters());
-                    PortfolioView view = service.view(dstActive);
+                    boolean forceRefresh = parseRefreshFlag(event.getQueryStringParameters());
+                    PortfolioView view = service.view(dstActive, forceRefresh);
                     return ok(mapper.writeValueAsString(view));
                 }
                 if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/trades")) {
@@ -110,7 +111,8 @@ public class LambdaConfig {
                     if (tradeId != null) {
                         boolean dstActive = parseDstFlag(event.getQueryStringParameters());
                         service.deleteTrade(tradeId);
-                        return ok(mapper.writeValueAsString(service.view(dstActive)));
+                        // 삭제 후 응답은 캐시 사용으로 충분 (refresh 진입점은 GET /api/portfolio 만).
+                        return ok(mapper.writeValueAsString(service.view(dstActive, false)));
                     }
                 }
                 if ("PATCH".equalsIgnoreCase(method)) {
@@ -178,6 +180,17 @@ public class LambdaConfig {
     private static boolean parseDstFlag(Map<String, String> qs) {
         if (qs == null) return false;
         String raw = qs.get("dst");
+        return "true".equalsIgnoreCase(raw);
+    }
+
+    /**
+     * refresh 쿼리 파라미터 파싱. 기본값 false. 명시적 "true" 만 true.
+     * GET /api/portfolio 만 사용 — 사용자가 "시세 새로고침" 버튼으로 트리거하는 1회성 액션.
+     * snapshot/trade/scheduled 라우터는 항상 false.
+     */
+    private static boolean parseRefreshFlag(Map<String, String> qs) {
+        if (qs == null) return false;
+        String raw = qs.get("refresh");
         return "true".equalsIgnoreCase(raw);
     }
 

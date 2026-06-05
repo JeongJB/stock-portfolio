@@ -31,8 +31,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // dstActive: 사용자 헤더 토글의 현재 값. 백엔드는 KIS 주간장 EXCD 선택에만 사용한다.
 // 기본 false (DST 미적용) — 명세 합의: 자동 감지 없이 사용자가 명시.
-export function getPortfolio(dstActive = false): Promise<PortfolioView> {
-  return request<PortfolioView>(`/api/portfolio?dst=${dstActive ? 'true' : 'false'}`)
+// forceRefresh: true 면 ?refresh=true 추가 → 백엔드가 시세 캐시 read 를 건너뛰고 KIS 직접 조회.
+// 사용자가 "시세 새로고침" 버튼으로 트리거하는 1회성 액션이라 false 일 땐 파라미터를 생략한다.
+export function getPortfolio(dstActive = false, forceRefresh = false): Promise<PortfolioView> {
+  const base = `/api/portfolio?dst=${dstActive ? 'true' : 'false'}`
+  return request<PortfolioView>(forceRefresh ? `${base}&refresh=true` : base)
 }
 
 export function recordTrade(req: RecordTradeRequest): Promise<RecordTradeResponse> {

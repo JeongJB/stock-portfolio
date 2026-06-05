@@ -38,18 +38,22 @@ public final class CachingMarketDataAdapter implements MarketDataPort {
     }
 
     @Override
-    public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
+    public Quote getQuote(String ticker, Exchange exchange, boolean dstActive, boolean forceRefresh) {
         Instant now = clock.instant();
 
+        // forceRefresh=true: 캐시 read 를 건너뛰고 delegate 로 직진. 받은 quote 는 평소대로 박제
+        // (현재 슬롯 덮어쓰기) — 옛 슬롯은 DDB TTL 자연 만료로 정리되고, 명시적 DeleteItem 안 함.
         // 캐시 키는 (ticker, exchange, 슬롯) — dstActive 는 시세 자체가 아니라 KIS 호출 시
         // 주간장 EXCD 선택에만 쓰이므로 캐시 키에 포함하지 않는다. 같은 슬롯 내 dst on/off
         // 두 호출이 섞여도 어차피 같은 시점의 시세가 나와야 하므로 첫 값 재사용으로 충분.
-        Optional<Quote> cached = findSafely(ticker, exchange, now);
-        if (cached.isPresent()) {
-            return cached.get();
+        if (!forceRefresh) {
+            Optional<Quote> cached = findSafely(ticker, exchange, now);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
         }
 
-        Quote fresh = delegate.getQuote(ticker, exchange, dstActive);
+        Quote fresh = delegate.getQuote(ticker, exchange, dstActive, forceRefresh);
         putSafely(fresh, now);
         return fresh;
     }

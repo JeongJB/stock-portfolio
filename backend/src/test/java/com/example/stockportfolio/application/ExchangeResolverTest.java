@@ -193,7 +193,7 @@ class ExchangeResolverTest {
         }
 
         @Override
-        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
+        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive, boolean forceRefresh) {
             calls.add(new Call(ticker, exchange));
             BigDecimal price = registered.get(key(ticker, exchange));
             if (price == null) {

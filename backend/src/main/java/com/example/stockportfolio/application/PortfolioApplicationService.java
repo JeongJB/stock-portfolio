@@ -357,10 +357,12 @@ public class PortfolioApplicationService {
     /**
      * 포트폴리오 현재 뷰를 빌드한다.
      *
-     * @param dstActive 미국 DST 적용 여부 — 사용자가 헤더 토글로 명시. 시세 조회 시 KIS 주간장
-     *                  EXCD 선택(KST 09~17 vs 10~18) 에만 사용된다. FX probe 는 정규장 코드를 쓰므로 무관.
+     * @param dstActive    미국 DST 적용 여부 — 사용자가 헤더 토글로 명시. 시세 조회 시 KIS 주간장
+     *                     EXCD 선택(KST 09~17 vs 10~18) 에만 사용된다. FX probe 는 정규장 코드를 쓰므로 무관.
+     * @param forceRefresh 사용자가 "시세 새로고침" 버튼으로 트리거. 캐시 read 를 건너뛰고 KIS 직접 호출 후
+     *                     결과를 캐시에 덮어쓴다. snapshot/scheduled 흐름은 항상 false (캐시 사용 = 비용 절감).
      */
-    public PortfolioView view(boolean dstActive) {
+    public PortfolioView view(boolean dstActive, boolean forceRefresh) {
         Portfolio portfolio = repository.load();
         BigDecimal usdKrwRate = marketDataPort.getUsdKrwRate();
         OffsetDateTime asOf = OffsetDateTime.now(clock.withZone(KST));
@@ -397,7 +399,7 @@ public class PortfolioApplicationService {
                         if (meta.sector() != null) {
                             sectorByTicker.put(p.ticker(), meta.sector());
                         }
-                        Quote quote = fetchQuoteWithRetry(p.ticker(), meta.exchange(), dstActive);
+                        Quote quote = fetchQuoteWithRetry(p.ticker(), meta.exchange(), dstActive, forceRefresh);
                         quoteByTicker.put(p.ticker(), quote);
                         exchangeResolver.onQuoteSuccess(p.ticker(), clock.instant());
                     } catch (RuntimeException ex) {
@@ -537,12 +539,12 @@ public class PortfolioApplicationService {
      * 첫 시도 실패 시 1초 sleep 후 재시도하며, 재시도는 최대 {@value #QUOTE_FETCH_MAX_RETRIES} 회 (총 시도 4회).
      * 모두 실패하면 마지막 예외를 그대로 propagate — 호출자(view 람다)가 onQuoteFailure + warn 처리.
      */
-    private Quote fetchQuoteWithRetry(String ticker, Exchange exchange, boolean dstActive) {
+    private Quote fetchQuoteWithRetry(String ticker, Exchange exchange, boolean dstActive, boolean forceRefresh) {
         int totalAttempts = QUOTE_FETCH_MAX_RETRIES + 1;
         RuntimeException lastFailure = null;
         for (int attempt = 1; attempt <= totalAttempts; attempt++) {
             try {
-                return marketDataPort.getQuote(ticker, exchange, dstActive);
+                return marketDataPort.getQuote(ticker, exchange, dstActive, forceRefresh);
             } catch (RuntimeException ex) {
                 lastFailure = ex;
                 if (attempt < totalAttempts) {
@@ -639,10 +641,11 @@ public class PortfolioApplicationService {
     /**
      * 현재 평가 결과를 KST 기준 오늘 날짜 슬롯에 박제. 같은 날 재호출이면 덮어쓴다.
      *
-     * @param dstActive {@link #view(boolean)} 와 동일 — 시세 조회 시 주간장 EXCD 선택용.
+     * @param dstActive {@link #view(boolean, boolean)} 와 동일 — 시세 조회 시 주간장 EXCD 선택용.
      */
     public SnapshotView takeSnapshot(boolean dstActive) {
-        PortfolioView view = view(dstActive);
+        // 스냅샷 흐름은 항상 캐시 사용 — 비용 절감 + 같은 KST 날짜 슬롯 박제 시 시세 안정성 우선.
+        PortfolioView view = view(dstActive, false);
         LocalDate date = view.asOf().toLocalDate();
         SnapshotView snapshot = new SnapshotView(
                 date,

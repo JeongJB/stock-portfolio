@@ -62,7 +62,7 @@ class PortfolioControllerIT {
         MarketDataPort stubMarketDataPort() {
             MarketDataPort mock = Mockito.mock(MarketDataPort.class);
             Mockito.when(mock.getUsdKrwRate()).thenReturn(STUB_RATE);
-            Mockito.when(mock.getQuote(eq("AAPL"), any(Exchange.class), anyBoolean()))
+            Mockito.when(mock.getQuote(eq("AAPL"), any(Exchange.class), anyBoolean(), anyBoolean()))
                     .thenAnswer(inv -> new Quote("AAPL", Exchange.NAS,
                             Money.of("200", Currency.USD), Instant.parse("2026-04-28T00:00:00Z")));
             return mock;
@@ -124,6 +124,35 @@ class PortfolioControllerIT {
                 .andExpect(jsonPath("$.usdKrwRate").value("1400"))
                 .andExpect(jsonPath("$.totalMarketValueUsd").value("0.0000"))
                 .andExpect(jsonPath("$.positions", hasSize(0)));
+    }
+
+    @Test
+    void GET_portfolio_refresh_true는_marketDataPort_getQuote에_forceRefresh_true로_전달된다() throws Exception {
+        // 시드: DEPOSIT + BUY → MarketDataPort.getQuote 가 호출되는 상태
+        mockMvc.perform(post("/api/trades")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"DEPOSIT","cashAmount":"10000"}
+                                """))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/trades")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"BUY","ticker":"AAPL","qty":"10","price":"150"}
+                                """))
+                .andExpect(status().isCreated());
+
+        // refresh=true 호출 → 컨트롤러가 service.view(false, true) 전달 →
+        // MarketDataPort.getQuote 의 forceRefresh 인자가 true 가 돼야 한다.
+        // TestConfig 의 MarketDataPort mock 을 SpringBootTest 가 주입하므로 같은 인스턴스를 가져온다.
+        MarketDataPort marketDataPort = context.getBean(MarketDataPort.class);
+        Mockito.clearInvocations(marketDataPort);
+
+        mockMvc.perform(get("/api/portfolio").param("refresh", "true"))
+                .andExpect(status().isOk());
+
+        Mockito.verify(marketDataPort, Mockito.atLeastOnce())
+                .getQuote(eq("AAPL"), any(Exchange.class), anyBoolean(), eq(true));
     }
 
     @Test

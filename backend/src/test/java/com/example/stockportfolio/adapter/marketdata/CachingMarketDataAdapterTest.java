@@ -43,7 +43,7 @@ class CachingMarketDataAdapterTest {
 
     @Test
     void 캐시_miss이면_위임_호출_후_캐시에_저장한다() {
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(q.ticker()).isEqualTo("AAPL");
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
@@ -65,7 +65,7 @@ class CachingMarketDataAdapterTest {
                 Instant.parse("2026-04-27T20:00:00Z"));
         cache.store.put(slotKey("AAPL", FIXED_NOW), pre);
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("123.45");
         assertThat(delegate.callCount.get()).isZero();
@@ -75,7 +75,7 @@ class CachingMarketDataAdapterTest {
     void 캐시_조회_예외시_위임으로_폴스루하고_응답은_정상() {
         cache.failOnFind = true;
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
         assertThat(delegate.callCount.get()).isEqualTo(1);
@@ -87,7 +87,7 @@ class CachingMarketDataAdapterTest {
     void 캐시_저장_예외시에도_응답은_정상() {
         cache.failOnPut = true;
 
-        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false);
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(q.price().amount()).isEqualByComparingTo("175.50");
         assertThat(delegate.callCount.get()).isEqualTo(1);
@@ -108,12 +108,12 @@ class CachingMarketDataAdapterTest {
         // 09:00 KST → put
         Clock c1 = Clock.fixed(FIXED_NOW, ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c1);
-        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         // 09:09 KST → 같은 슬롯이므로 hit (위임 호출 추가 없음)
         Clock c2 = Clock.fixed(FIXED_NOW.plusSeconds(9 * 60 + 59), ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c2);
-        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(delegate.callCount.get()).isEqualTo(1);
     }
@@ -124,9 +124,52 @@ class CachingMarketDataAdapterTest {
      */
     @Test
     void 같은_슬롯_안에서는_dstActive_값이_달라도_캐시_hit() {
-        adapter.getQuote("AAPL", Exchange.NAS, false);
-        adapter.getQuote("AAPL", Exchange.NAS, true);
+        adapter.getQuote("AAPL", Exchange.NAS, false, false);
+        adapter.getQuote("AAPL", Exchange.NAS, true, false);
 
+        assertThat(delegate.callCount.get()).isEqualTo(1);
+    }
+
+    /**
+     * forceRefresh=true 면 같은 슬롯에 캐시가 있어도 delegate 를 호출하고, 새 값이 캐시에 박힌다.
+     */
+    @Test
+    void forceRefresh_true이면_cache_hit이어도_delegate_호출_후_새_값을_캐시에_박는다() {
+        // 사전 적재 (FIXED_NOW 와 같은 슬롯) — 캐시엔 옛 값 123.45
+        Quote pre = new Quote("AAPL", Exchange.NAS,
+                new Money(new BigDecimal("123.45"), Currency.USD),
+                Instant.parse("2026-04-27T20:00:00Z"));
+        cache.store.put(slotKey("AAPL", FIXED_NOW), pre);
+        // delegate 는 다음 호출 시 175.50 반환 (CountingDelegate.nextPrice 기본값)
+
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, true);
+
+        // delegate 가 호출되고 새 값이 반환되며, 캐시도 새 값으로 덮어써짐
+        assertThat(delegate.callCount.get()).isEqualTo(1);
+        assertThat(q.price().amount()).isEqualByComparingTo("175.50");
+        Quote stored = cache.store.get(slotKey("AAPL", FIXED_NOW));
+        assertThat(stored).isNotNull();
+        assertThat(stored.price().amount()).isEqualByComparingTo("175.50");
+    }
+
+    /**
+     * forceRefresh=false 인 후속 호출은 forceRefresh 가 박제한 새 값을 hit 한다.
+     */
+    @Test
+    void forceRefresh_후_같은_슬롯의_normal_호출은_새_값을_hit한다() {
+        // 1) 사전 캐시 hit 상태 만들고, 캐시 값과 delegate 값을 다르게 설정
+        Quote pre = new Quote("AAPL", Exchange.NAS,
+                new Money(new BigDecimal("100.00"), Currency.USD),
+                Instant.parse("2026-04-27T20:00:00Z"));
+        cache.store.put(slotKey("AAPL", FIXED_NOW), pre);
+        delegate.nextPrice = new BigDecimal("200.00");
+
+        // 2) forceRefresh=true → delegate 호출 + cache 덮어쓰기 (값=200)
+        adapter.getQuote("AAPL", Exchange.NAS, false, true);
+
+        // 3) 같은 슬롯에 다시 normal 호출 → cache hit, delegate 추가 호출 없음
+        Quote q = adapter.getQuote("AAPL", Exchange.NAS, false, false);
+        assertThat(q.price().amount()).isEqualByComparingTo("200.00");
         assertThat(delegate.callCount.get()).isEqualTo(1);
     }
 
@@ -138,12 +181,12 @@ class CachingMarketDataAdapterTest {
         // 09:00 KST → put
         Clock c1 = Clock.fixed(FIXED_NOW, ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c1);
-        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         // 09:10 KST (정확히 다음 슬롯) → miss
         Clock c2 = Clock.fixed(FIXED_NOW.plusSeconds(10 * 60), ZoneId.of("UTC"));
         adapter = new CachingMarketDataAdapter(delegate, cache, c2);
-        adapter.getQuote("AAPL", Exchange.NAS, false);
+        adapter.getQuote("AAPL", Exchange.NAS, false, false);
 
         assertThat(delegate.callCount.get()).isEqualTo(2);
         assertThat(cache.store).hasSize(2);
@@ -166,11 +209,13 @@ class CachingMarketDataAdapterTest {
         final AtomicInteger callCount = new AtomicInteger();
         final AtomicInteger fxCallCount = new AtomicInteger();
 
+        BigDecimal nextPrice = new BigDecimal("175.50");
+
         @Override
-        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
+        public Quote getQuote(String ticker, Exchange exchange, boolean dstActive, boolean forceRefresh) {
             callCount.incrementAndGet();
             return new Quote(ticker, exchange,
-                    new Money(new BigDecimal("175.50"), Currency.USD),
+                    new Money(nextPrice, Currency.USD),
                     Instant.parse("2026-04-27T20:00:00Z"));
         }
 

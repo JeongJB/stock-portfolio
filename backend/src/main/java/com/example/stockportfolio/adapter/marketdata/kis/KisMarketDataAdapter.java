@@ -87,7 +87,9 @@ public class KisMarketDataAdapter implements MarketDataPort {
     }
 
     @Override
-    public Quote getQuote(String ticker, Exchange exchange, boolean dstActive) {
+    public Quote getQuote(String ticker, Exchange exchange, boolean dstActive, boolean forceRefresh) {
+        // forceRefresh 는 캐싱 데코레이터(CachingMarketDataAdapter) 에서만 의미가 있다.
+        // 본 어댑터는 매 호출마다 KIS 를 그대로 호출하므로 파라미터를 받아도 동작은 동일.
         String regularExcd = exchange.name();
         if (isDaySessionNow(dstActive)) {
             String dayCode = dayExcd(exchange);

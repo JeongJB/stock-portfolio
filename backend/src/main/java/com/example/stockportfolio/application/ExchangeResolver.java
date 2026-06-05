@@ -122,7 +122,8 @@ public class ExchangeResolver {
         RuntimeException lastError = null;
         for (Exchange exchange : SEARCH_ORDER) {
             try {
-                marketDataPort.getQuote(ticker, exchange, dstActive);
+                // META 탐색 / 자기치유 시엔 캐시 사용이 합리적(잦은 재탐색 → 호출 폭발 방지).
+                marketDataPort.getQuote(ticker, exchange, dstActive, false);
                 Instant now = clock.instant();
                 String preservedSector = existing != null ? existing.sector() : null;
                 TickerMeta updated = new TickerMeta(ticker, exchange, now, 0, preservedSector);

@@ -63,8 +63,9 @@ public class PortfolioController {
 
     @GetMapping("/portfolio")
     public PortfolioView portfolio(
-            @RequestParam(name = "dst", defaultValue = "false") boolean dstActive) {
-        return service.view(dstActive);
+            @RequestParam(name = "dst", defaultValue = "false") boolean dstActive,
+            @RequestParam(name = "refresh", defaultValue = "false") boolean forceRefresh) {
+        return service.view(dstActive, forceRefresh);
     }
 
     @DeleteMapping("/trades/{id}")
@@ -75,7 +76,8 @@ public class PortfolioController {
         //    TradeReplayValidationException → 422; ApiExceptionHandler 가 매핑).
         service.deleteTrade(id);
         // 2) 삭제 후 갱신된 포트폴리오 뷰를 본문으로 돌려줘 프론트가 별도 GET 없이 즉시 반영 가능.
-        return service.view(dstActive);
+        //    삭제 후 응답은 캐시 사용으로 충분 (refresh 진입점은 GET /api/portfolio 만).
+        return service.view(dstActive, false);
     }
 
     @PostMapping("/snapshots")
