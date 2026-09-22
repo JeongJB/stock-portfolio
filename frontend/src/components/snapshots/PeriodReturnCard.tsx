@@ -26,6 +26,7 @@ export function PeriodReturnCard({ snapshots }: Props) {
   const colorClass = pnlColorClass(pctStr)
 
   const incomeAmount = Number(last.principalUsd) - Number(first.principalUsd)
+  const strIncomeAmount = String(incomeAmount)
   const lastValueCorrected = Number(last.totalAssetsUsd) - incomeAmount
   const pctCorrected = (lastValueCorrected - firstValue) / firstValue
   const pctStrCorrected = String(pctCorrected)
@@ -53,7 +54,7 @@ export function PeriodReturnCard({ snapshots }: Props) {
             {formatSignedPercent(pctStrCorrected)}
         </p>
         <p className="text-sm tabular-nums text-slate-600 dark:text-slate-300">
-            {formatMoney(String(incomeAmount), 'USD')}
+            {formatMoney(strIncomeAmount, 'USD')}
         </p>
       </div>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
