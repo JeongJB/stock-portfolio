@@ -25,6 +25,12 @@ export function PeriodReturnCard({ snapshots }: Props) {
   const pctStr = String(pct)
   const colorClass = pnlColorClass(pctStr)
 
+  const incomeAmount = Number(last.principalUsd) - Number(first.principalUsd)
+  const lastValueCorrected = Number(last.totalAssetsUsd) - incomeAmount
+  const pctCorrected = (lastValueCorrected - firstValue) / firstValue
+  const pctStrCorrected = String(pctCorrected)
+  const colorClassCorrected = pnlColorClass(pctStrCorrected)
+
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
       <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -37,6 +43,17 @@ export function PeriodReturnCard({ snapshots }: Props) {
         <p className="text-sm tabular-nums text-slate-600 dark:text-slate-300">
           {formatMoney(first.totalAssetsUsd, 'USD')} →{' '}
           {formatMoney(last.totalAssetsUsd, 'USD')}
+        </p>
+      </div>
+      <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        기간 총액 변화 (입금/출금 보정)
+      </h3>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p className={`text-2xl font-semibold tabular-nums ${colorClassCorrected}`}>
+            {formatSignedPercent(pctStrCorrected)}
+        </p>
+        <p className="text-sm tabular-nums text-slate-600 dark:text-slate-300">
+            {formatMoney(String(incomeAmount), 'USD')}
         </p>
       </div>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
