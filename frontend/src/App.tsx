@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router-dom'
 import { CurrencyToggle } from './components/CurrencyToggle'
 import { DstToggle } from './components/DstToggle'
 import { InstallButton } from './components/InstallButton'
+import { UpdateBanner } from './components/UpdateBanner'
 
 const Dashboard = lazy(() =>
   import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })),
@@ -65,6 +66,7 @@ export default function App() {
           <CurrencyToggle />
         </div>
       </header>
+      <UpdateBanner />
       <main>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
