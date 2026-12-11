@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteTrade, listTrades } from '../api/client'
 import type { TradeView } from '../api/types'
 import { useToast } from '../app/toastContext'
+import { exportForMobileApp } from '../app/exportForMobile'
 import { DeleteTradeModal } from '../components/history/DeleteTradeModal'
 import { TradeHistoryTable } from '../components/history/TradeHistoryTable'
 
@@ -12,6 +13,19 @@ export function History() {
   const queryClient = useQueryClient()
   const { showToast } = useToast()
   const [target, setTarget] = useState<TradeView | null>(null)
+  const [exporting, setExporting] = useState(false)
+
+  const handleExportForMobile = async () => {
+    setExporting(true)
+    try {
+      const r = await exportForMobileApp()
+      showToast(`${r.filename} 저장 (거래 ${r.trades}건, 스냅샷 ${r.snapshots}건)`, 'success')
+    } catch (e) {
+      showToast(`내보내기 실패: ${e instanceof Error ? e.message : String(e)}`, 'error')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const query = useQuery({
     queryKey: ['trades', HISTORY_LIMIT],
@@ -37,7 +51,17 @@ export function History() {
   return (
     <section className="space-y-4">
       <div className="space-y-1">
-        <h2 className="text-xl font-medium">거래 내역</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-medium">거래 내역</h2>
+          <button
+            type="button"
+            onClick={() => void handleExportForMobile()}
+            disabled={exporting}
+            className="min-h-[44px] rounded border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {exporting ? '내보내는 중...' : '모바일 앱으로 내보내기'}
+          </button>
+        </div>
         <p className="text-sm text-slate-600 dark:text-slate-300">
           최근 {HISTORY_LIMIT}건까지의 거래를 시각 역순으로 보여줍니다.
           금액은 USD 기준으로만 표시됩니다 (거래 시점 환율을 박제하지 않음).
