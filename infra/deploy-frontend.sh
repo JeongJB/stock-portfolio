@@ -55,7 +55,7 @@ aws s3 sync "$DIST_DIR" "s3://$BUCKET" \
 
 echo "==> Invalidating CloudFront entry assets"
 aws cloudfront create-invalidation --distribution-id "$DIST" \
-  --paths "/index.html" "/manifest.webmanifest" "/sw.js" "/registerSW.js" \
+  --paths "/index.html" "/manifest.webmanifest" "/sw.js" "/registerSW.js" "/version.json" \
   --region "$REGION" >/dev/null
 
 URL=$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \

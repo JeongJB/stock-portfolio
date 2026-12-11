@@ -516,6 +516,8 @@ Resources:
           if (uri === '/manifest.webmanifest') return true;
           if (uri === '/sw.js') return true;
           if (uri === '/registerSW.js') return true;
+          // 배포 식별자만 담긴 파일. 자격증명이 비워진 PWA 도 새 배포를 감지할 수 있어야 한다.
+          if (uri === '/version.json') return true;
           if (uri === '/favicon.svg') return true;
           if (uri.indexOf('/workbox-') === 0) return true;
           if (uri.indexOf('/pwa-') === 0) return true;
